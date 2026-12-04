@@ -11,16 +11,18 @@ internal sealed class ActionEditor : UserControl
     private readonly Button _record = new() { Text = "Record…", AutoSize = true, Margin = new Padding(0) };
     private readonly Button _macro = new() { Text = "Edit macro…", AutoSize = true, Margin = new Padding(0, 0, 6, 0) };
     private readonly Label _macroInfo = new() { AutoSize = true, Margin = new Padding(0, 6, 0, 0), ForeColor = SystemColors.GrayText };
-    private readonly bool _forDial;
+    private readonly bool _forDial, _allowDisabled;
     private KeyAction _value = KeyAction.Default;
     private bool _loading;
 
     public event EventHandler? Changed;
 
     /// <param name="forDial">Dial actions: "Nothing" instead of Default/Disabled.</param>
-    public ActionEditor(bool forDial = false)
+    /// <param name="allowDisabled">Offer Disabled (mouse buttons don't: it would lose their action slot). Shown anyway when it's the current value.</param>
+    public ActionEditor(bool forDial = false, bool allowDisabled = true)
     {
         _forDial = forDial;
+        _allowDisabled = allowDisabled;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         var flow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Fill, Margin = new Padding(0), MaximumSize = new Size(330, 0) };
@@ -102,7 +104,7 @@ internal sealed class ActionEditor : UserControl
             _kind.Items.Add(new Kind(ActionKind.Media, "Media / app"));
             _kind.Items.Add(new Kind(ActionKind.Mouse, "Mouse button"));
             if (!_forDial) _kind.Items.Add(new Kind(ActionKind.Macro, "Macro"));
-            if (!_forDial) _kind.Items.Add(new Kind(ActionKind.Disabled, "Disabled"));
+            if (!_forDial && (_allowDisabled || _value.Kind == ActionKind.Disabled)) _kind.Items.Add(new Kind(ActionKind.Disabled, "Disabled"));
             if (_value.Kind == ActionKind.Kept) _kind.Items.Add(new Kind(ActionKind.Kept, _value.Describe()));
             _kind.SelectedItem = _kind.Items.Cast<Kind>().First(x => x.Value == _value.Kind);
 

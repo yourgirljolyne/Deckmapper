@@ -8,6 +8,20 @@ internal static class Program
     private static int Main(string[] args)
     {
         string cmd = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+        if (cmd == "mouse" && args.Length > 1 && args[1].Equals("window", StringComparison.OrdinalIgnoreCase))
+        {
+            // Just the mouse window (it doesn't use the keyboard, so it can run next to DeckMapper).
+            ApplicationConfiguration.Initialize();
+            Application.Run(new MouseForm());
+            return 0;
+        }
+        if (cmd == "mouse")
+        {
+            AttachConsole(-1);
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+            try { return MouseCommand(args.Skip(1).ToArray()).GetAwaiter().GetResult(); }
+            catch (BragiException e) { Console.WriteLine(e.Message); return 1; }
+        }
         if (cmd is "dump" or "check" or "restore" or "import")
         {
             AttachConsole(-1);
@@ -150,6 +164,55 @@ internal static class Program
         Console.WriteLine($"Restored {n} file(s).");
         await store.CloseAsync();
         return 0;
+    }
+
+    /// <summary>
+    /// "mouse dump" prints every button; "mouse check" plans a save with no edits (must write nothing); "mouse selftest"
+    /// rewrites an action file and the assignments with their own bytes (read back; changes nothing); "mouse restore DIR" puts a mouse backup back.
+    /// </summary>
+    private static async Task<int> MouseCommand(string[] a)
+    {
+        using var store = new MouseStore { Log = s => Console.WriteLine("  . " + s) };
+        switch (a.FirstOrDefault()?.ToLowerInvariant())
+        {
+            case "dump":
+            {
+                var s = await store.LoadAsync();
+                Console.WriteLine($"mouse profile {s.ProfileId} \"{s.ProfileName}\": assignments {s.AssignFile}, key mappings {s.MapFile}");
+                foreach (var (id, c) in s.Buttons)
+                    Console.WriteLine($"  {id,2} {MouseStore.Name(id),-24} {c.Action.Describe(),-22}{(c.File != 0 ? $" file {c.File} options 0x{c.Options:X2}" : "")}");
+                foreach (var (key, o) in s.OtherAssigns) Console.WriteLine($"  other layer: button {key} flags {o.Flags} file {o.FileId}");
+                return 0;
+            }
+            case "check":
+            {
+                var s = await store.LoadAsync();
+                var r = await store.SaveAsync(s, s.Clone(), dryRun: true);
+                Console.WriteLine(r.Writes.Count == 0 && r.Deleted.Count == 0 ? "OK: an unchanged mouse writes nothing." : "Unchanged mouse would still write:");
+                foreach (var id in r.Writes)
+                {
+                    Console.WriteLine($"  {id}: now  {Convert.ToHexString(s.Files.GetValueOrDefault(id) ?? [])}");
+                    Console.WriteLine($"  {id}: new  {Convert.ToHexString(r.Bytes[id])}");
+                }
+                foreach (var id in r.Deleted) Console.WriteLine($"  delete {id}");
+                return r.Writes.Count == 0 && r.Deleted.Count == 0 ? 0 : 2;
+            }
+            case "selftest":
+            {
+                var backup = await store.SelfTestAsync();
+                Console.WriteLine($"OK: rewrote two files with their own bytes and read them back; nothing changed. Backup: {backup}");
+                return 0;
+            }
+            case "restore" when a.Length > 1:
+            {
+                int n = await store.RestoreAsync(a[1], new Progress<string>(Console.WriteLine));
+                Console.WriteLine($"Restored {n} file(s).");
+                return 0;
+            }
+            default:
+                Console.WriteLine("DeckMapper mouse window | dump | check | selftest | restore <backup folder>");
+                return 1;
+        }
     }
 
     [DllImport("kernel32.dll")] private static extern bool AttachConsole(int pid);

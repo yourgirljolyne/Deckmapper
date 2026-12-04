@@ -11,7 +11,7 @@ internal sealed class MainForm : Form
 
     private readonly KeyboardView _view = new() { Dock = DockStyle.Fill, MinimumSize = new Size(600, 200) };
     private readonly RadioButton _mainLayer = Tab("Main layer"), _fnLayer = Tab("FN layer");
-    private readonly Button _apply = Btn("Apply to keyboard"), _reload = Btn("Reload"), _undo = Btn("Undo changes"), _backups = Btn("Backups…"),
+    private readonly Button _apply = Btn("Apply to keyboard"), _reload = Btn("Reload"), _undo = Btn("Undo changes"), _backups = Btn("Backups…"), _mouse = Btn("Mouse…"),
         _fixAll = Btn("Fix them all"), _fPreset = Btn("F-keys first preset…");
     private readonly Panel _banner = new() { Dock = DockStyle.Top, Height = 40, Visible = false, BackColor = Color.FromArgb(255, 244, 214), Padding = new Padding(10, 6, 10, 6) };
     private readonly Label _bannerText = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(90, 60, 0) };
@@ -38,7 +38,7 @@ internal sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 2), WrapContents = false };
-        top.Controls.AddRange([_mainLayer, _fnLayer, Spacer(24), _apply, _undo, _reload, Spacer(24), _fPreset, _backups, Spacer(24), _service, _startup]);
+        top.Controls.AddRange([_mainLayer, _fnLayer, Spacer(24), _apply, _undo, _reload, Spacer(24), _fPreset, _backups, Spacer(24), _mouse, Spacer(24), _service, _startup]);
         _service.Visible = _startup.Visible = _app != null;
         if (_app != null)
         {
@@ -107,6 +107,7 @@ internal sealed class MainForm : Form
         _tips.SetToolTip(_undo, "Forget the changes you haven't applied");
         _tips.SetToolTip(_reload, "Read the keys from the keyboard again");
         _tips.SetToolTip(_backups, "Open or restore the backups DeckMapper saved before each change");
+        _tips.SetToolTip(_mouse, "The SCIMITAR ELITE WIRELESS SE mouse: change what its buttons do (over its USB cable)");
         _tips.SetToolTip(_fPreset, "F1-F12 send F1-F12 (with Ctrl/Alt/Shift too); FN + F7-F12 control media");
 
         _mainLayer.CheckedChanged += (_, _) => { _view.FnLayer = _fnLayer.Checked; ShowEditor(); };
@@ -117,6 +118,7 @@ internal sealed class MainForm : Form
         _fixAll.Click += (_, _) => FixAll();
         _fPreset.Click += (_, _) => FKeysFirst();
         _backups.Click += async (_, _) => await BackupsAsync();
+        _mouse.Click += (_, _) => ShowMouse();
         // Last few things Windows received, newest first, so repeats (a looping macro) are easy to see.
         var history = new List<string>();
         _tester.KeyPressed += (code, held, name) =>
@@ -202,6 +204,11 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, "That folder isn't a DeckMapper backup (no backup.json).", "DeckMapper");
             return;
         }
+        if (MouseStore.IsMouseBackup(d.SelectedPath))
+        {
+            MessageBox.Show(this, "That's a mouse backup. Restore it from the mouse window (Mouse…, then Backups…).", "DeckMapper");
+            return;
+        }
         if (MessageBox.Show(this, $"Put the keys, FN layer and dial from\n{Path.GetFileName(d.SelectedPath)}\nback on the keyboard?\n\nWhat's on it now is backed up first.",
             "Restore backup", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         await RunAsync("Writing the backup to the keyboard", async () =>
@@ -212,6 +219,16 @@ internal sealed class MainForm : Form
             SetState(_loaded.Clone(), dirty: false);
             SetStatus($"Backup restored ({n} file{(n == 1 ? "" : "s")} written).");
         });
+    }
+
+    private MouseForm? _mouseForm;
+
+    /// <summary>One mouse window at a time; pressing Mouse… again brings it to the front.</summary>
+    private void ShowMouse()
+    {
+        if (_mouseForm is { IsDisposed: false }) { _mouseForm.Activate(); return; }
+        _mouseForm = new MouseForm();
+        _mouseForm.Show();
     }
 
     // ---------------- editing ----------------
